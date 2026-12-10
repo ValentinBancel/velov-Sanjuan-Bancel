@@ -24,7 +24,7 @@ def registry(tmp_path, monkeypatch):
     return tmp_path, data_path
 
 
-def test_register_promote_export_serve(registry, monkeypatch):
+def test_register_promote_export_serve(registry, monkeypatch, auth_headers):
     from mlflow import MlflowClient
 
     workdir, data_path = registry
@@ -45,7 +45,7 @@ def test_register_promote_export_serve(registry, monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     from velov.api.main import app
 
-    with TestClient(app) as client:
+    with TestClient(app, headers=auth_headers) as client:
         assert client.get("/ready").status_code == 200
         assert client.get("/v1/model").json()["registry"]["run_id"] == info["run_id"]
 

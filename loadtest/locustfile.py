@@ -12,6 +12,7 @@ Interface web (courbes en direct) : même commande sans --headless, puis http://
 Pour une courbe de saturation complète : loadtest/paliers.sh, puis loadtest/summary.py.
 
 Variables d'environnement :
+    API_KEY          clé de l'API, envoyée dans X-API-Key (S8, obligatoire)
     VELOV_STATIONS   nombre de stations tirées au hasard (défaut 20, comme l'historique simulé)
 """
 
@@ -22,6 +23,10 @@ import random
 from datetime import UTC, datetime, timedelta
 
 from locust import HttpUser, between, task
+
+API_KEY = os.getenv("API_KEY")
+if not API_KEY:
+    raise RuntimeError("API_KEY non définie : sans clé, chaque prédiction serait un 401")
 
 N_STATIONS = int(os.getenv("VELOV_STATIONS", "20"))
 if N_STATIONS < 1:
@@ -50,6 +55,9 @@ def random_payload() -> dict:
 class AppUser(HttpUser):
     # Temps de réflexion entre deux requêtes d'un même usager.
     wait_time = between(0.5, 1.5)
+
+    def on_start(self) -> None:
+        self.client.headers["X-API-Key"] = API_KEY
 
     @task(10)
     def predict(self) -> None:

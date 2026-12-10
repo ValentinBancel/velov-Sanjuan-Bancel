@@ -15,7 +15,8 @@ Scénarios (injectés par l'intervenant, ou par vous pour tester le monitoring) 
     demenagement  à partir du 3e jour, les stations de bureaux (2, 5, 8...) se
                   comportent comme des stations résidentielles
 
-Usage :
+Usage (la clé d'API est lue dans la variable API_KEY, S8) :
+    export API_KEY=...
     python -m velov.replay --url https://192.168.1.2xx --cacert certs/velov.crt
     python -m velov.replay --url http://127.0.0.1:8000 --scenario froid
 """
@@ -23,6 +24,7 @@ Usage :
 from __future__ import annotations
 
 import argparse
+import os
 import time
 from pathlib import Path
 
@@ -70,9 +72,10 @@ def shift_to_this_week(df: pd.DataFrame) -> pd.DataFrame:
     return df.assign(timestamp=shifted).dropna(subset=["timestamp"])
 
 
-def replay(df: pd.DataFrame, url: str, verify: str | bool, pause: float) -> tuple[int, int]:
+def replay(df: pd.DataFrame, url: str, verify: str | bool, pause: float, api_key: str) -> tuple[int, int]:
     sent, errors = 0, 0
-    with httpx.Client(base_url=url, verify=verify, timeout=10) as client:
+    headers = {"X-API-Key": api_key}
+    with httpx.Client(base_url=url, verify=verify, timeout=10, headers=headers) as client:
         for ts, hour in df.groupby("timestamp", sort=True):
             items = hour[RAW_COLUMNS].assign(timestamp=ts.isoformat()).to_dict(orient="records")
             for item in items:
@@ -96,11 +99,15 @@ def main() -> None:
     parser.add_argument("--scenario", choices=SCENARIOS, default="normal")
     parser.add_argument("--pause", type=float, default=0.0, help="secondes entre deux heures rejouées")
     args = parser.parse_args()
+    # Variable d'environnement plutôt qu'option : une option resterait dans l'historique du shell.
+    api_key = os.getenv("API_KEY")
+    if not api_key:
+        parser.error("API_KEY non définie : export API_KEY=<clé de l'API>")
 
     df = shift_to_this_week(apply_scenario(last_days(load_table(args.data), args.days), args.scenario))
     verify: str | bool = str(args.cacert) if args.cacert else True
     start = time.perf_counter()
-    sent, errors = replay(df, args.url, verify, args.pause)
+    sent, errors = replay(df, args.url, verify, args.pause, api_key)
     print(
         f"{sent} observations rejouées ({df['timestamp'].nunique()} heures, scénario {args.scenario}) "
         f"en {time.perf_counter() - start:.1f} s, {errors} appel(s) en erreur"

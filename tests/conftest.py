@@ -10,6 +10,21 @@ from fastapi.testclient import TestClient
 from velov.data import simulate
 from velov.train import train
 
+# Clé de test (S8) : 43 caractères, comme secrets.token_urlsafe(32). N'existe que dans les tests.
+TEST_API_KEY = "test-velov-0123456789abcdefghijklmnopqrstuv"
+
+
+@pytest.fixture(autouse=True)
+def api_key(monkeypatch) -> str:
+    """Chaque test démarre l'API avec une clé configurée ; un test peut la retirer ou la changer."""
+    monkeypatch.setenv("API_KEY", TEST_API_KEY)
+    return TEST_API_KEY
+
+
+@pytest.fixture
+def auth_headers(api_key) -> dict:
+    return {"X-API-Key": api_key}
+
 
 @pytest.fixture(scope="session")
 def model_dir(tmp_path_factory) -> Path:
@@ -22,12 +37,13 @@ def model_dir(tmp_path_factory) -> Path:
 
 
 @pytest.fixture
-def client(model_dir, monkeypatch):
+def client(model_dir, monkeypatch, auth_headers):
+    """Client authentifié : il envoie la bonne clé d'API à chaque requête."""
     monkeypatch.setenv("MODEL_DIR", str(model_dir))
     monkeypatch.delenv("DATABASE_URL", raising=False)
     from velov.api.main import app
 
-    with TestClient(app) as c:  # le "with" déclenche le lifespan (chargement du modèle)
+    with TestClient(app, headers=auth_headers) as c:  # le "with" déclenche le lifespan (chargement du modèle)
         yield c
 
 

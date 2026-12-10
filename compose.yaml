@@ -16,6 +16,8 @@ services:
       MODEL_DIR: /app/models
       LOG_LEVEL: INFO
       DATABASE_URL: postgresql+psycopg://velov:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant, voir .env.example}@db:5432/velov
+      # S8 : clé exigée sur /v1/*. Lue depuis .env au lancement, jamais écrite dans l'image.
+      API_KEY: ${API_KEY:?API_KEY manquante, voir .env.example}
     depends_on:
       db:
         condition: service_healthy  # attendre que Postgres accepte les connexions

@@ -42,23 +42,23 @@ def test_onnx_matches_sklearn_on_every_row(onnx_dir, tmp_path):
     assert max_diff < 1e-3
 
 
-def _client(monkeypatch, model_dir, fmt):
+def _client(monkeypatch, model_dir, fmt, headers=None):
     monkeypatch.setenv("MODEL_DIR", str(model_dir))
     monkeypatch.setenv("MODEL_FORMAT", fmt)
     monkeypatch.delenv("DATABASE_URL", raising=False)
     from velov.api.main import app
 
-    return TestClient(app)
+    return TestClient(app, headers=headers)
 
 
-def test_api_same_answers_with_both_engines(onnx_dir, monkeypatch, valid_payload):
+def test_api_same_answers_with_both_engines(onnx_dir, monkeypatch, valid_payload, auth_headers):
     payloads = [valid_payload] + [
         {**valid_payload, "station_id": s, "bikes_available": b, "is_raining": r}
         for s, b, r in [(1, 0, False), (3, 20, True), (99, 7, False)]
     ]
     answers = {}
     for fmt in ("joblib", "onnx"):
-        with _client(monkeypatch, onnx_dir, fmt) as c:
+        with _client(monkeypatch, onnx_dir, fmt, auth_headers) as c:
             assert c.get("/v1/model").json()["served_format"] == fmt
             answers[fmt] = [c.post("/v1/predict", json=p).json()["predicted_bikes"] for p in payloads]
     for a, b in zip(answers["joblib"], answers["onnx"], strict=True):

@@ -76,9 +76,16 @@ jobs:
         run: docker build -t "velov-api:ci-${GITHUB_SHA::7}" .
       - name: L'image démarre et répond sur /ready
         run: |
-          docker run -d --name api -p 8000:8000 "velov-api:ci-${GITHUB_SHA::7}"
+          # Clé jetable, tirée à chaque run (S8) : sans clé configurée, /ready répond 503.
+          API_KEY=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
+          docker run -d --name api -p 8000:8000 -e API_KEY="$API_KEY" "velov-api:ci-${GITHUB_SHA::7}"
           for i in $(seq 1 30); do
-            if curl -fs http://127.0.0.1:8000/ready; then exit 0; fi
+            if curl -fs http://127.0.0.1:8000/ready; then
+              # La clé est bien exigée par l'image : 401 sans clé, 200 avec.
+              test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/v1/model)" = 401
+              curl -fs -H "X-API-Key: $API_KEY" http://127.0.0.1:8000/v1/model >/dev/null
+              exit 0
+            fi
             sleep 1
           done
           docker logs api
